@@ -1,0 +1,25 @@
+
+# OpenBooks Test Cases
+
+## Test 1: Balanced Journal
+Debit: 1000
+Credit: 1000
+Expected: Pass
+
+## Test 2: Unbalanced Journal
+Debit: 1000
+Credit: 900
+Expected: Fail
+
+## Test 3: Negative Amount
+Debit: -100
+Expected: Reject
+
+## Test 4: Empty Account
+Account: Blank
+Expected: Reject
+
+## Test 5: Trial Balance
+Total Debit: 120000
+Total Credit: 120000
+Expected: Balanced
