@@ -1,0 +1,356 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenBooks Accounting Toolkit</title>
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f3f6fa;
+  color: #263247;
+}
+
+header {
+  background: #172b4d;
+  color: white;
+  padding: 22px;
+}
+
+header h1 { margin: 0 0 6px; }
+
+main {
+  max-width: 1150px;
+  margin: auto;
+  padding: 20px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.card, .panel {
+  background: white;
+  padding: 18px;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px #0000000b;
+}
+
+.card h3 {
+  font-size: 14px;
+  color: #68758a;
+}
+
+.card strong { font-size: 25px; }
+
+.panel { margin-top: 20px; }
+
+input, select {
+  padding: 11px;
+  border: 1px solid #ccd4df;
+  border-radius: 5px;
+  margin: 5px 3px;
+}
+
+button {
+  background: #1769aa;
+  color: white;
+  border: 0;
+  padding: 11px 16px;
+  border-radius: 5px;
+  cursor: pointer;
+  margin: 5px 3px;
+}
+
+button:hover { background: #105384; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+th, td {
+  padding: 12px 8px;
+  text-align: left;
+  border-bottom: 1px solid #e5e9ef;
+}
+
+th { background: #f0f3f8; }
+
+.message {
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+.good { color: #16834a; }
+.bad { color: #c0392b; }
+
+@media(max-width:700px) {
+  .cards { grid-template-columns: repeat(2, 1fr); }
+  main { padding: 10px; }
+  input, select { width: 100%; margin: 5px 0; }
+  table { font-size: 12px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>OpenBooks Accounting Toolkit</h1>
+  <p>Simple accounting. Clear financial reporting.</p>
+</header>
+
+<main>
+
+<h2>Accounting Dashboard</h2>
+
+<section class="cards">
+  <div class="card">
+    <h3>Total Transactions</h3>
+    <strong id="count">0</strong>
+  </div>
+  <div class="card">
+    <h3>Total Debit</h3>
+    <strong id="debitTotal">₹0.00</strong>
+  </div>
+  <div class="card">
+    <h3>Total Credit</h3>
+    <strong id="creditTotal">₹0.00</strong>
+  </div>
+  <div class="card">
+    <h3>Trial Balance</h3>
+    <strong id="status">Pending</strong>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Journal Entry</h2>
+
+  <label>Date</label>
+  <input type="date" id="date">
+
+  <label>Debit Account</label>
+  <input id="debitAccount" placeholder="Example: Bank">
+
+  <label>Credit Account</label>
+  <input id="creditAccount" placeholder="Example: Capital">
+
+  <label>Amount</label>
+  <input type="number" id="amount" min="0.01" step="0.01" placeholder="Amount">
+
+  <label>Description</label>
+  <input id="description" placeholder="Transaction description">
+
+  <button onclick="addEntry()">Post Journal Entry</button>
+
+  <p id="message" class="message"></p>
+</section>
+
+<section class="panel">
+  <h2>Journal Register</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Voucher</th>
+        <th>Date</th>
+        <th>Account</th>
+        <th>Description</th>
+        <th>Debit</th>
+        <th>Credit</th>
+      </tr>
+    </thead>
+    <tbody id="journal"></tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>Trial Balance</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Account</th>
+        <th>Debit</th>
+        <th>Credit</th>
+      </tr>
+    </thead>
+    <tbody id="trial"></tbody>
+    <tfoot id="totals"></tfoot>
+  </table>
+  <p id="balanceMessage" class="message"></p>
+  <button onclick="exportCSV()">Export Journal CSV</button>
+</section>
+
+</main>
+
+<script>
+let entries = [];
+let voucherNumber = 1;
+
+const money = n => "₹" + n.toLocaleString("en-IN", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+});
+
+function safe(text) {
+  return String(text).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;",
+    '"': "&quot;", "'": "&#39;"
+  })[c]);
+}
+
+function addEntry() {
+  const date = document.getElementById("date").value;
+  const debitAccount = document.getElementById("debitAccount").value.trim();
+  const creditAccount = document.getElementById("creditAccount").value.trim();
+  const amount = Number(document.getElementById("amount").value);
+  const description = document.getElementById("description").value.trim();
+  const message = document.getElementById("message");
+
+  if (!date || !debitAccount || !creditAccount || !description ||
+      !Number.isFinite(amount) || amount <= 0) {
+    message.textContent = "Please enter all details and a positive amount.";
+    message.className = "message bad";
+    return;
+  }
+
+  if (debitAccount.toLowerCase() === creditAccount.toLowerCase()) {
+    message.textContent = "Debit and credit accounts must be different.";
+    message.className = "message bad";
+    return;
+  }
+
+  const voucher = "JV" + String(voucherNumber++).padStart(3, "0");
+
+  entries.push({
+    voucher, date, account: debitAccount,
+    description, debit: amount, credit: 0
+  });
+
+  entries.push({
+    voucher, date, account: creditAccount,
+    description, debit: 0, credit: amount
+  });
+
+  message.textContent = voucher + " posted successfully.";
+  message.className = "message good";
+
+  document.getElementById("debitAccount").value = "";
+  document.getElementById("creditAccount").value = "";
+  document.getElementById("amount").value = "";
+  document.getElementById("description").value = "";
+
+  render();
+}
+
+function render() {
+  const journal = document.getElementById("journal");
+  const trial = document.getElementById("trial");
+
+  journal.innerHTML = "";
+  trial.innerHTML = "";
+
+  const accounts = {};
+  let totalDebit = 0;
+  let totalCredit = 0;
+
+  entries.forEach(e => {
+    journal.innerHTML += `<tr>
+      <td>${safe(e.voucher)}</td>
+      <td>${safe(e.date)}</td>
+      <td>${safe(e.account)}</td>
+      <td>${safe(e.description)}</td>
+      <td>${e.debit ? money(e.debit) : "-"}</td>
+      <td>${e.credit ? money(e.credit) : "-"}</td>
+    </tr>`;
+
+    if (!accounts[e.account]) {
+      accounts[e.account] = {debit: 0, credit: 0};
+    }
+
+    accounts[e.account].debit += e.debit;
+    accounts[e.account].credit += e.credit;
+  });
+
+  Object.keys(accounts).sort().forEach(name => {
+    const net = accounts[name].debit - accounts[name].credit;
+    const dr = Math.max(net, 0);
+    const cr = Math.max(-net, 0);
+
+    totalDebit += dr;
+    totalCredit += cr;
+
+    trial.innerHTML += `<tr>
+      <td>${safe(name)}</td>
+      <td>${money(dr)}</td>
+      <td>${money(cr)}</td>
+    </tr>`;
+  });
+
+  document.getElementById("count").textContent =
+    new Set(entries.map(e => e.voucher)).size;
+
+  document.getElementById("debitTotal").textContent = money(
+    entries.reduce((s,e) => s + e.debit, 0)
+  );
+
+  document.getElementById("creditTotal").textContent = money(
+    entries.reduce((s,e) => s + e.credit, 0)
+  );
+
+  document.getElementById("totals").innerHTML =
+    `<tr><th>Total</th><th>${money(totalDebit)}</th>
+    <th>${money(totalCredit)}</th></tr>`;
+
+  const balanced = Math.abs(totalDebit-totalCredit) < 0.005;
+
+  document.getElementById("status").textContent =
+    entries.length ? (balanced ? "Balanced" : "Difference") : "Pending";
+
+  document.getElementById("balanceMessage").textContent =
+    entries.length
+      ? (balanced ? "Trial balance is balanced." : "Trial balance difference detected.")
+      : "Post a journal entry to begin.";
+
+  document.getElementById("balanceMessage").className =
+    "message " + (balanced ? "good" : "bad");
+}
+
+function exportCSV() {
+  const rows = [
+    ["Voucher","Date","Account","Description","Debit","Credit"]
+  ];
+
+  entries.forEach(e => rows.push([
+    e.voucher,e.date,e.account,e.description,e.debit,e.credit
+  ]));
+
+  const csv = rows.map(row =>
+    row.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(",")
+  ).join("\n");
+
+  const blob = new Blob(["\uFEFF" + csv], {type:"text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "openbooks-journal.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById("date").value =
+  new Date().toLocaleDateString("en-CA");
+
+render();
+</script>
+
+</body>
+</html>
