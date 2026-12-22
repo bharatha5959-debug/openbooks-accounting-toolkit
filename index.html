@@ -354,3 +354,285 @@ render();
 
 </body>
 </html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBooks Accounting Toolkit</title>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f4f6fa;color:#202b3c}
+header{background:#17365d;color:white;padding:22px}
+header h1{margin:0}
+nav{display:flex;gap:8px;flex-wrap:wrap;background:white;padding:12px}
+button{padding:10px 14px;border:0;border-radius:5px;background:#1769aa;color:white;cursor:pointer}
+button:hover{background:#104c7e}
+main{padding:20px;max-width:1200px;margin:auto}
+section{display:none;background:white;padding:20px;border-radius:8px;margin-bottom:18px}
+section.active{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.card{background:#eaf2fb;padding:18px;border-radius:7px}
+.card strong{display:block;font-size:22px;margin-top:8px}
+input,select{padding:10px;margin:5px 5px 10px 0;border:1px solid #bbb;border-radius:4px;max-width:100%}
+table{border-collapse:collapse;width:100%;margin-top:15px;font-size:14px}
+th,td{padding:10px;border:1px solid #ddd;text-align:left}
+th{background:#eaf2fb}
+.table-wrap{overflow-x:auto}
+.small{color:#657184;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>OpenBooks Accounting Toolkit</h1>
+<p>Simple double-entry accounting and bookkeeping system</p>
+</header>
+
+<nav>
+<button onclick="show('dashboard')">Dashboard</button>
+<button onclick="show('accounts')">Chart of Accounts</button>
+<button onclick="show('journal')">Journal Entries</button>
+<button onclick="show('ledger')">General Ledger</button>
+<button onclick="show('trial')">Trial Balance</button>
+</nav>
+
+<main>
+
+<section id="dashboard" class="active">
+<h2>Dashboard</h2>
+<div class="cards">
+<div class="card">Total Vouchers<strong id="vouchers">0</strong></div>
+<div class="card">Total Debit<strong id="debits">₹0.00</strong></div>
+<div class="card">Total Credit<strong id="credits">₹0.00</strong></div>
+<div class="card">Trial Balance Difference<strong id="difference">₹0.00</strong></div>
+</div>
+<p class="small">Your accounting data is saved in this browser using local storage.</p>
+</section>
+
+<section id="accounts">
+<h2>Chart of Accounts</h2>
+<p>Create an account and enter its opening balance.</p>
+<form id="accountForm">
+<input id="accountName" placeholder="Account name" required>
+<select id="accountType" required>
+<option value="">Select account type</option>
+<option>Asset</option><option>Liability</option>
+<option>Equity</option><option>Income</option>
+<option>Expense</option>
+</select>
+<input id="opening" type="number" min="0" step="0.01" placeholder="Opening balance" value="0" required>
+<select id="openingSide">
+<option value="Dr">Debit balance</option>
+<option value="Cr">Credit balance</option>
+</select>
+<button type="submit">Add Account</button>
+</form>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Account</th><th>Type</th><th>Opening Balance</th><th>Balance Side</th></tr></thead>
+<tbody id="accountRows"></tbody>
+</table>
+</div>
+</section>
+
+<section id="journal">
+<h2>Journal Entries</h2>
+<form id="journalForm">
+<label>Date</label><input type="date" id="date" required>
+<label>Debit Account</label><select id="debitAccount" required></select>
+<label>Credit Account</label><select id="creditAccount" required></select>
+<label>Amount</label><input type="number" id="amount" min="0.01" step="0.01" required placeholder="Amount">
+<input id="description" placeholder="Narration / description" required>
+<button type="submit">Post Journal</button>
+</form>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Date</th><th>Account</th><th>Description</th><th>Debit</th><th>Credit</th></tr></thead>
+<tbody id="journalRows"></tbody>
+</table>
+</div>
+</section>
+
+<section id="ledger">
+<h2>General Ledger</h2>
+<label>Select Account</label>
+<select id="ledgerAccount" onchange="renderLedger()"></select>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Date</th><th>Particulars</th><th>Debit</th><th>Credit</th><th>Running Balance</th></tr></thead>
+<tbody id="ledgerRows"></tbody>
+</table>
+</div>
+</section>
+
+<section id="trial">
+<h2>Trial Balance</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Account</th><th>Debit</th><th>Credit</th></tr></thead>
+<tbody id="trialRows"></tbody>
+<tfoot><tr><th>Total</th><th id="totalDr">0.00</th><th id="totalCr">0.00</th></tr></tfoot>
+</table>
+</div>
+</section>
+
+<p class="small">Educational prototype only. Review and back up accounting records before using them for actual business reporting.</p>
+</main>
+
+<script>
+const KEY = "openbooks_stage3_data";
+
+const defaultAccounts = [
+{name:"Bank",type:"Asset",opening:0,side:"Dr"},
+{name:"Cash",type:"Asset",opening:0,side:"Dr"},
+{name:"Accounts Receivable",type:"Asset",opening:0,side:"Dr"},
+{name:"Equipment",type:"Asset",opening:0,side:"Dr"},
+{name:"Accounts Payable",type:"Liability",opening:0,side:"Cr"},
+{name:"Capital",type:"Equity",opening:0,side:"Cr"},
+{name:"Sales Revenue",type:"Income",opening:0,side:"Cr"},
+{name:"Rent Expense",type:"Expense",opening:0,side:"Dr"},
+{name:"Utilities Expense",type:"Expense",opening:0,side:"Dr"}
+];
+
+let data;
+try {
+ data = JSON.parse(localStorage.getItem(KEY));
+} catch(e) {
+ data = null;
+}
+if(!data || !Array.isArray(data.accounts) || !Array.isArray(data.entries)){
+ data = {accounts:defaultAccounts,entries:[]};
+}
+
+function save(){
+ localStorage.setItem(KEY,JSON.stringify(data));
+}
+
+function money(n){
+ return Number(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
+function show(id){
+ document.querySelectorAll("main section").forEach(s=>s.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+ render();
+}
+
+function accountBalance(name){
+ const a=data.accounts.find(x=>x.name===name);
+ if(!a)return 0;
+ let balance=a.side==="Dr"?Number(a.opening):-Number(a.opening);
+ data.entries.forEach(e=>{
+  if(e.account===name) balance+=Number(e.debit)-Number(e.credit);
+ });
+ return balance;
+}
+
+function sideBalance(value){
+ return value>=0 ? money(value)+" Dr" : money(Math.abs(value))+" Cr";
+}
+
+function renderAccounts(){
+ document.getElementById("accountRows").innerHTML=data.accounts.map(a=>
+ `<tr><td>${escapeHTML(a.name)}</td><td>${a.type}</td><td>${money(a.opening)}</td><td>${a.side}</td></tr>`
+ ).join("");
+
+ ["debitAccount","creditAccount","ledgerAccount"].forEach(id=>{
+  const el=document.getElementById(id);
+  const old=el.value;
+  el.innerHTML=data.accounts.map(a=>
+   `<option value="${escapeHTML(a.name)}">${escapeHTML(a.name)}</option>`
+  ).join("");
+  if(data.accounts.some(a=>a.name===old))el.value=old;
+ });
+}
+
+function renderJournal(){
+ document.getElementById("journalRows").innerHTML=data.entries.map(e=>
+ `<tr><td>${e.date}</td><td>${escapeHTML(e.account)}</td><td>${escapeHTML(e.description)}</td><td>${money(e.debit)}</td><td>${money(e.credit)}</td></tr>`
+ ).join("");
+}
+
+function renderLedger(){
+ const name=document.getElementById("ledgerAccount").value;
+ if(!name)return;
+ const a=data.accounts.find(x=>x.name===name);
+ let balance=a.side==="Dr"?Number(a.opening):-Number(a.opening);
+ let rows=`<tr><td>Opening</td><td>Opening Balance</td><td>${a.side==="Dr"?money(a.opening):"0.00"}</td><td>${a.side==="Cr"?money(a.opening):"0.00"}</td><td>${sideBalance(balance)}</td></tr>`;
+
+ data.entries.filter(e=>e.account===name).forEach(e=>{
+  balance+=Number(e.debit)-Number(e.credit);
+  rows+=`<tr><td>${e.date}</td><td>${escapeHTML(e.description)}</td><td>${money(e.debit)}</td><td>${money(e.credit)}</td><td>${sideBalance(balance)}</td></tr>`;
+ });
+ document.getElementById("ledgerRows").innerHTML=rows;
+}
+
+function renderTrial(){
+ let dr=0,cr=0;
+ const rows=data.accounts.map(a=>{
+  const balance=accountBalance(a.name);
+  const debit=Math.max(balance,0);
+  const credit=Math.max(-balance,0);
+  dr+=debit;cr+=credit;
+  return `<tr><td>${escapeHTML(a.name)}</td><td>${money(debit)}</td><td>${money(credit)}</td></tr>`;
+ });
+ document.getElementById("trialRows").innerHTML=rows.join("");
+ document.getElementById("totalDr").textContent=money(dr);
+ document.getElementById("totalCr").textContent=money(cr);
+ document.getElementById("difference").textContent="₹"+money(Math.abs(dr-cr));
+ document.getElementById("debits").textContent="₹"+money(dr);
+ document.getElementById("credits").textContent="₹"+money(cr);
+ document.getElementById("vouchers").textContent=data.entries.length/2;
+}
+
+function render(){
+ renderAccounts();
+ renderJournal();
+ renderLedger();
+ renderTrial();
+}
+
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+document.getElementById("accountForm").addEventListener("submit",e=>{
+ e.preventDefault();
+ const name=document.getElementById("accountName").value.trim();
+ const type=document.getElementById("accountType").value;
+ const opening=Number(document.getElementById("opening").value);
+ const side=document.getElementById("openingSide").value;
+ if(!name||!type||opening<0)return alert("Enter valid account details.");
+ if(data.accounts.some(a=>a.name.toLowerCase()===name.toLowerCase()))
+  return alert("This account already exists.");
+ data.accounts.push({name,type,opening,side});
+ save();e.target.reset();
+ document.getElementById("opening").value=0;
+ render();
+});
+
+document.getElementById("journalForm").addEventListener("submit",e=>{
+ e.preventDefault();
+ const date=document.getElementById("date").value;
+ const debit=document.getElementById("debitAccount").value;
+ const credit=document.getElementById("creditAccount").value;
+ const amount=Number(document.getElementById("amount").value);
+ const description=document.getElementById("description").value.trim();
+ if(!date||!debit||!credit||!description||!Number.isFinite(amount)||amount<=0)
+  return alert("Enter valid journal details.");
+ if(debit===credit)return alert("Debit and credit accounts must be different.");
+
+ data.entries.push(
+  {date,account:debit,description, debit:amount,credit:0},
+  {date,account:credit,description, debit:0,credit:amount}
+ );
+ save();e.target.reset();render();
+ alert("Journal entry posted successfully.");
+});
+
+render();
+</script>
+</body>
+</html>
