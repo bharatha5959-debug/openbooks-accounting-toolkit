@@ -1,0 +1,12 @@
+
+Date        Entry No,  Account,               Description,                      Debit,Credit
+2026-12-01  JV001     Bank,                   Initial capital received,         100000,0
+2026-12-01  JV001     Capital,                Initial capital received,          0,100000
+2026-12-03  JV002     Rent Expense,           Office rent paid,                  10000,0
+2026-12-03  JV002,    Bank,                   Office rent paid,                  0,10000
+2026-12-05  JV003,    Computer Equipment,     Computer purchased,                25000,0
+2026-12-05  JV003,    Bank,                   Computer purchased,                0,25000
+2026-12-10  JV004,    Bank,                   Consulting income received,        20000,0
+2026-12-10  JV004,    Service Revenue,        Consulting income received,        0,20000
+2026-12-15  JV005,    Utilities Expense,      Electricity bill paid,             5000,0
+2026-12-15  JV005,    Bank,                   Electricity bill paid,              0,5000
