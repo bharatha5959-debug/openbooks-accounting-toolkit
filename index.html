@@ -605,9 +605,17 @@ document.getElementById("accountForm").addEventListener("submit",e=>{
  const opening=Number(document.getElementById("opening").value);
  const side=document.getElementById("openingSide").value;
  if(!name||!type||opening<0)return alert("Enter valid account details.");
- if(data.accounts.some(a=>a.name.toLowerCase()===name.toLowerCase()))
-  return alert("This account already exists.");
+const existing=data.accounts.find(
+ a=>a.name.toLowerCase()===name.toLowerCase()
+);
+
+if(existing){
+ existing.type=type;
+ existing.opening=opening;
+ existing.side=side;
+}else{
  data.accounts.push({name,type,opening,side});
+}
  save();e.target.reset();
  document.getElementById("opening").value=0;
  render();
